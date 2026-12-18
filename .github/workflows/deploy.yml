@@ -139,6 +139,20 @@ jobs:
             fi
             bun --version
 
+            # PostgreSQL runs on this VPS and accepts local connections only.
+            DATABASE_URL=$(node -e '
+              const url = new URL(process.env.DATABASE_URL);
+              if (url.hostname === "direct.102com.ru" && url.pathname === "/cinema") {
+                url.hostname = "127.0.0.1";
+              }
+              process.stdout.write(url.href);
+            ')
+            export DATABASE_URL NODE_ENV=production PORT="$APP_PORT"
+
+            # применяем миграции к проду через минимальный prisma.config.ts из релиза.
+            cd $NEW_RELEASE
+            bunx --bun prisma@7 migrate deploy
+
             # shared/.env — единый источник рантайм-переменных, переживает релизы
             cat > $SHARED/.env <<EOF
             NODE_ENV=production
@@ -151,15 +165,6 @@ jobs:
             BETTER_AUTH_URL=$BETTER_AUTH_URL
             EOF
             ln -sfn $SHARED/.env $NEW_RELEASE/.env
-
-            # грузим env в текущую сессию для миграций и pm2
-            set -a
-            . $SHARED/.env
-            set +a
-
-            # применяем миграции к проду через минимальный prisma.config.ts из релиза.
-            cd $NEW_RELEASE
-            bunx --bun prisma@7 migrate deploy
 
             ln -sfn $NEW_RELEASE $CURRENT
 
